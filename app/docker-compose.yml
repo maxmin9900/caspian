@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: caspian
+      POSTGRES_PASSWORD: caspian
+      POSTGRES_DB: caspian
+    volumes:
+      - caspian-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caspian -d caspian"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      DATABASE_URL: postgres://caspian:caspian@db:5432/caspian
+      CASPIAN_SECRET: caspian-dev-secret
+      PORT: "4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "8090:80"
+    depends_on:
+      - api
+
+volumes:
+  caspian-pg:

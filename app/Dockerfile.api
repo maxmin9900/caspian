@@ -1,0 +1,10 @@
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY server/package.json server/package.json
+COPY web/package.json web/package.json
+RUN npm ci
+COPY server server
+ENV PORT=4000
+EXPOSE 4000
+CMD ["npx", "tsx", "server/src/index.ts"]

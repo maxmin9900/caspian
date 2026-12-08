@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.qodo/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+server/data
+.DS_Store
