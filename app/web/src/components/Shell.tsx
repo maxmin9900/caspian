@@ -57,9 +57,9 @@ export function Shell() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [openNotes, setOpenNotes] = useState(false);
-  const [openSettings, setOpenSettings] = useState(false);
-  const [openDate, setOpenDate] = useState(false);
+  const [panel, setPanel] = useState<null | "notes" | "settings" | "date">(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [openHelp, setOpenHelp] = useState(false);
   const [importantOnly, setImportantOnly] = useState(() => localStorage.getItem("caspian-important") === "1");
 
@@ -85,15 +85,43 @@ export function Shell() {
   }, [query, token, tick]);
 
   useEffect(() => {
-    const open = () => setOpenDate(true);
+    const open = () => { setPanel("date"); setSearchOpen(false); };
     window.addEventListener("caspian-date", open);
     return () => window.removeEventListener("caspian-date", open);
   }, []);
 
   useEffect(() => {
+    function onClick(event: MouseEvent) {
+      const node = event.target as Element | null;
+      if (node?.closest("[data-pop]")) return;
+      setPanel(null);
+      setSearchOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setPanel(null);
+      setSearchOpen(false);
+      setNavOpen(false);
+      setOpenHelp(false);
+    }
+    document.addEventListener("pointerdown", onClick, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onClick, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    setNavOpen(false);
+    setPanel(null);
+    setSearchOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
     if (!token) return;
     api<{ items: Note[] }>("/api/notifications", token).then((data) => setNotes(data.items)).catch(() => undefined);
-  }, [token, tick, openNotes]);
+  }, [token, tick, panel]);
 
   const unread = notes.filter((note) => !note.read).length;
   const shownNotes = importantOnly ? notes.filter((note) => note.title.includes("مغایرت") || note.title.includes("GPS") || note.title.includes("هشدار")) : notes;
@@ -109,18 +137,19 @@ export function Shell() {
   function pickDay(day: number) {
     const key = `${view.y}/${String(view.m).padStart(2, "0")}/${String(day).padStart(2, "0")}`;
     setDate(key, `${day} ${MONTHS[view.m - 1]} ${view.y}`);
-    setOpenDate(false);
+    setPanel(null);
   }
 
   async function openNote(note: Note) {
     if (token) await api(`/api/notifications/${note.id}/read`, token, { method: "POST" });
-    setOpenNotes(false);
+    setPanel(null);
     navigate(note.href);
   }
 
   return (
     <div className="app">
-      <aside className="side">
+      {navOpen && <button className="nav-scrim" type="button" aria-label="بستن منو" onClick={() => setNavOpen(false)} />}
+      <aside className={`side${navOpen ? " open" : ""}`}>
         <div className="brand">
           <div className="logo" aria-hidden="true" />
           <div>
@@ -147,7 +176,7 @@ export function Shell() {
           </div>
           <span className="wifi" aria-hidden="true" />
         </div>
-        <button className="who" onClick={() => setOpenSettings(true)} type="button">
+        <button className="who" data-pop type="button" onClick={() => { setPanel((current) => current === "settings" ? null : "settings"); setSearchOpen(false); setNavOpen(false); }}>
           <span className="avatar">{user?.name.slice(0, 1)}</span>
           <span>
             <b>{user?.name}</b>
@@ -157,6 +186,7 @@ export function Shell() {
       </aside>
       <section className="workspace">
         <header className="topbar">
+          <button className="nav-toggle" type="button" aria-label="منو" onClick={() => { setNavOpen((current) => !current); setPanel(null); setSearchOpen(false); }} />
           <div className="top-main">
             <div className="crumb">کاسپین <span>‹</span> {workspaces.find((item) => item.to === section)?.title}</div>
             <div className="tabbar">
@@ -166,14 +196,14 @@ export function Shell() {
             </div>
           </div>
           <div className="tools">
-            <button className="date-chip" type="button" onClick={() => { setOpenDate((v) => !v); setOpenNotes(false); setOpenSettings(false); }}>{dateLabel ? fa(dateLabel) : "تاریخ"}</button>
-            <button className="tool bell" type="button" aria-label="اعلان‌ها" onClick={() => { setOpenNotes((v) => !v); setOpenSettings(false); setOpenDate(false); }}>
+            <button className={`date-chip${panel === "date" ? " on" : ""}`} data-pop type="button" onClick={() => { setPanel((current) => current === "date" ? null : "date"); setSearchOpen(false); }}>{dateLabel ? fa(dateLabel) : "تاریخ"}</button>
+            <button className={`tool bell${panel === "notes" ? " on" : ""}`} data-pop type="button" aria-label="اعلان‌ها" onClick={() => { setPanel((current) => current === "notes" ? null : "notes"); setSearchOpen(false); }}>
               {unread > 0 && <i>{fa(unread)}</i>}
             </button>
-            <button className="tool gear" type="button" aria-label="تنظیمات میز" onClick={() => { setOpenSettings((v) => !v); setOpenNotes(false); setOpenDate(false); }} />
-            <div className="search">
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="جستجو در کاسپین" />
-              {hits.length > 0 && (
+            <button className={`tool gear${panel === "settings" ? " on" : ""}`} data-pop type="button" aria-label="تنظیمات میز" onClick={() => { setPanel((current) => current === "settings" ? null : "settings"); setSearchOpen(false); }} />
+            <div className="search" data-pop>
+              <input value={query} onFocus={() => { setSearchOpen(true); setPanel(null); }} onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); setPanel(null); }} placeholder="جستجو در کاسپین" />
+              {searchOpen && hits.length > 0 && (
                 <div className="search-pop">
                   {hits.map((hit) => (
                     <button key={hit.kind + hit.id} type="button" onClick={() => { setQuery(""); setHits([]); navigate(hit.href); }}>
@@ -185,10 +215,8 @@ export function Shell() {
                 </div>
               )}
             </div>
-          </div>
-        </header>
-        {openNotes && (
-          <div className="pop notes">
+            {panel === "notes" && (
+          <div className="pop notes" data-pop>
             <div className="pop-head">
               <b>اعلان‌ها</b>
               <button type="button" onClick={() => token && api("/api/notifications/read-all", token, { method: "POST" })}>خواندن همه</button>
@@ -196,40 +224,43 @@ export function Shell() {
             {shownNotes.length === 0 && <p className="muted">اعلان خوانده‌نشده‌ای نیست.</p>}
             {shownNotes.map((note) => (
               <button className={note.read ? "note read" : "note"} key={note.id} type="button" onClick={() => openNote(note)}>
-                <b>{note.title}</b>
+                <span><b>{note.title}</b><small>{note.body}</small></span>
               </button>
             ))}
           </div>
         )}
-        {openSettings && (
-          <div className="pop settings">
+            {panel === "settings" && (
+          <div className="pop settings" data-pop>
             <b>تنظیمات همین میز</b>
             <p>{user?.name} · {user ? roleLabel[user.role] : ""}</p>
             <label className="check">
               <input type="checkbox" checked={importantOnly} onChange={(event) => { setImportantOnly(event.target.checked); localStorage.setItem("caspian-important", event.target.checked ? "1" : "0"); }} />
               فقط هشدارهای مهم در زنگوله
             </label>
-            {user?.role === "management" && <button type="button" onClick={() => { setOpenSettings(false); navigate("/management/settings"); }}>تنظیمات سراسری سامانه</button>}
-            <button type="button" onClick={() => navigate(homeOf(user?.role || "management"))}>میز کار خودم</button>
-            <button type="button" className="danger" onClick={logout}>خروج</button>
+            {user?.role === "management" && <button className="menu-btn" type="button" onClick={() => { setPanel(null); navigate("/management/settings"); }}>تنظیمات سراسری سامانه</button>}
+            <button className="menu-btn" type="button" onClick={() => navigate(homeOf(user?.role || "management"))}>میز کار خودم</button>
+            <button className="menu-btn danger" type="button" onClick={logout}>خروج</button>
           </div>
         )}
-        {openDate && (
-          <div className="pop calendar">
+            {panel === "date" && (
+          <div className="pop calendar" data-pop>
             <div className="pop-head">
               <button type="button" onClick={() => setView((v) => ({ y: v.m === 1 ? v.y - 1 : v.y, m: v.m === 1 ? 12 : v.m - 1 }))}>‹</button>
               <b>{MONTHS[view.m - 1]} {fa(view.y)}</b>
               <button type="button" onClick={() => setView((v) => ({ y: v.m === 12 ? v.y + 1 : v.y, m: v.m === 12 ? 1 : v.m + 1 }))}>›</button>
             </div>
             <div className="cal">
-              {["ش", "ی", "د", "س", "چ", "پ", "ج"].map((day) => <span key={day}>{day}</span>)}
+              {["ش", "ی", "د", "س", "چ", "پ", "ج"].map((day) => <span className="dow" key={day}>{day}</span>)}
               {Array.from({ length: days.offset }, (_, index) => <span key={`e${index}`} />)}
-              {Array.from({ length: days.length }, (_, index) => (
-                <button key={index + 1} type="button" onClick={() => pickDay(index + 1)}>{fa(index + 1)}</button>
-              ))}
+              {Array.from({ length: days.length }, (_, index) => {
+                const key = `${view.y}/${String(view.m).padStart(2, "0")}/${String(index + 1).padStart(2, "0")}`;
+                return <button className={key === date ? "picked" : ""} key={index + 1} type="button" onClick={() => pickDay(index + 1)}>{fa(index + 1)}</button>;
+              })}
             </div>
           </div>
-        )}
+            )}
+          </div>
+        </header>
         <div className="page">
           <Outlet />
         </div>
@@ -238,7 +269,10 @@ export function Shell() {
         {openHelp && (
           <div className="overlay" onMouseDown={() => setOpenHelp(false)}>
             <div className="modal narrow" onMouseDown={(event) => event.stopPropagation()}>
-              <h3>این صفحه چه می‌کند؟</h3>
+              <div className="modal-head">
+                <h3>این صفحه چه می‌کند؟</h3>
+                <button className="icon-btn" type="button" onClick={() => setOpenHelp(false)} aria-label="بستن">×</button>
+              </div>
               <p>جستجو بین موجودیت‌های همین نقش کار می‌کند. زنگوله رویدادهای تازه را نشان می‌دهد و با کلیک به صفحهٔ مربوط می‌رود. تاریخ شمسی، لجستیک و عملیات همان روز را فیلتر می‌کند. افزودن‌ها در پنجره باز می‌شوند. تغییر وضعیت، با رویداد به بخش‌های دیگر می‌رسد.</p>
               <button className="primary" type="button" onClick={() => setOpenHelp(false)}>باشه</button>
             </div>

@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 COPY server/package.json server/package.json
 COPY web/package.json web/package.json
 RUN npm ci
-COPY web web
+COPY web ./web
 WORKDIR /app/web
 RUN npx vite build
 

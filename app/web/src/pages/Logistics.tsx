@@ -59,7 +59,7 @@ export function LogisticsHome() {
     <>
       <PageHead kicker={fa(data.dateLabel)} title="نمای زنده لجستیک" text="وضعیت شیفت صبح، ناوگان و Sessionهای جمع‌آوری در مشهد.">
         <button className="primary" type="button" onClick={() => navigate("/logistics/sessions", { state: { create: true } })}>+ Session جدید</button>
-        <button className="ghost" type="button" onClick={() => window.dispatchEvent(new Event("caspian-date"))}>انتخاب تاریخ</button>
+        <button className="ghost" data-pop type="button" onClick={() => window.dispatchEvent(new Event("caspian-date"))}>انتخاب تاریخ</button>
       </PageHead>
       <div className="kpis">
         <Kpi tone="green" icon="truck" label="ناوگان فعال" value={`${fa(online)} از ${fa(vehicles.length)}`} hint={`${fa(loading)} در حال بارگیری`} />
